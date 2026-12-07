@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>50,955 Minutes Listening To Music</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,100..900,0..100,0..1&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f4f4f4; --paper: #ffffff; --ink: #111111; --line: #1a1a1a;
+    --chip: #e3e3e3; --soft: #8a8a8a; --hit: #ffe9a8;
+    --top: 10vh;                              /* space above the sliders */
+    --row: calc((100vh - var(--top) - 3vh) / 10);
+    --dw: min(56vh, 36vw);                    /* drawing width */
+    --gap: 2vw;
+    --aw: min(14vw, 26vh);                    /* arrow width */
+    --ah: calc(var(--aw) * .474);             /* arrow height */
+    --sh: min(30vh, 20vw);                    /* cover square size */
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font-family: "Fraunces", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif; }
+
+  /* ---------- the board fills the whole screen ---------- */
+  .board { position: fixed; inset: 0; background: var(--paper); overflow: hidden; }
+  .board::before {
+    content: ""; position: absolute; inset: 0;
+    background:
+      radial-gradient(circle at 28px 28px, transparent 12px, var(--active-section-color) 12.5px) top left / 32px 32px no-repeat,
+      radial-gradient(circle at calc(100% - 28px) 28px, transparent 12px, var(--active-section-color) 12.5px) top right / 32px 32px no-repeat,
+      radial-gradient(circle at 28px calc(100% - 28px), transparent 12px, var(--active-section-color) 12.5px) bottom left / 32px 32px no-repeat,
+      radial-gradient(circle at calc(100% - 28px) calc(100% - 28px), transparent 12px, var(--active-section-color) 12.5px) bottom right / 32px 32px no-repeat;
+    pointer-events: none; opacity: 0; transition: opacity .3s; z-index: 10;
+  }
+  .board::after {
+    content: ""; position: absolute; inset: 0; border: 16px solid var(--active-section-color, transparent);
+    border-radius: 28px;
+    pointer-events: none; opacity: 0; transition: opacity .3s; z-index: 11;
+  }
+  .board.open::before, .board.open::after { opacity: 1; }
+  .title {
+    position: absolute; top: 4vh; left: 34vw; right: calc(var(--gap) * 2 + var(--dw)); margin: 0;
+    text-align: center; font-size: clamp(17px, 1.65vw, 26px); font-weight: 700;
+    transition: top .9s ease, left .9s ease, right .9s ease, transform .9s ease, font-size .9s ease;
+  }
+  .board.intro:not(.intro-finished) .title {
+    top: 50%; left: 8vw; right: 8vw; transform: translateY(-50%);
+    font-size: clamp(22px, 3vw, 42px); z-index: 9;
+  }
+  .intro-scrim {
+    position: absolute; z-index: 8; inset: 0; background: var(--paper);
+    opacity: 1; pointer-events: auto; transition: opacity .9s ease;
+  }
+  .board.intro-finished .intro-scrim { opacity: 0; pointer-events: none; }
+  .board.intro-finished .title { z-index: auto; }
+
+  /* ---------- side sliders ---------- */
+  .order-control {
+    position: absolute; left: calc(var(--gap) + 15vw); top: 3vh;
+    transform: translateX(-50%); display: flex; align-items: center;
+    gap: .75vw; font-size: clamp(18px, 2vw, 32px);
+  }
+  .order-control select {
+    max-width: 32vw; padding: .4em .8em; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--paper); color: var(--ink); font: inherit;
+  }
+  .tabs { position: absolute; left: var(--gap); top: var(--top); width: 30vw; height: calc(var(--row) * 10); }
+  .tab {
+    position: absolute; left: 0; height: calc(var(--row) * .8); width: 30vw;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 8px;
+    padding: calc(var(--row) * .16) 1vw; overflow: hidden;
+    font: inherit; color: inherit; text-align: left; cursor: default;
+    transition: width .45s cubic-bezier(.2,.8,.2,1), background .3s, border-color .3s;
+  }
+  .tab .chip {
+    display: block; width: fit-content; max-width: 100%; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    background: transparent;
+    padding: .1em .5em; font-size: clamp(14px, min(1.7vw, calc(var(--row) * .36)), 28px);
+    font-weight: 800; font-variation-settings: "SOFT" 100, "WONK" 1;
+    transition: background .3s, color .3s, font-size .3s;
+  }
+  .tab.over { background: var(--c, var(--ink)); border-color: var(--c, var(--ink)); }
+  .tab.over.is-white { border-color: var(--line); }
+  .tab.over .chip { background: transparent; color: var(--tx, var(--paper)); }
+  .tab:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+  /* board 2: sliders squeeze in, the picked one pulls out */
+  .board.open .tab { width: 15vw; }
+  .board.open .tab.active { width: calc(100vw - var(--dw) - var(--gap) * 3); z-index: 2; }
+
+  /* the pulled-out slider fills with its own colour (--c) and the type knocks out (--tx) */
+  .board.open .tab.active { background: var(--c, var(--ink)); border-color: var(--c, var(--ink)); }
+  .board.open .tab.active .chip {
+    background: transparent; color: var(--tx, var(--paper));
+    font-size: clamp(18px, min(2.2vw, calc(var(--row) * .48)), 36px);
+  }
+  /* a white slider keeps its outline so you can still see it */
+  .board.open .tab.active.is-white { border-color: var(--line); }
+
+  /* ---------- the big black arrow ---------- */
+  .arrow {
+    position: absolute; z-index: 5; color: var(--ink); cursor: grab; touch-action: none;
+    left: calc(50vw - var(--aw) / 2);
+    top: calc(50vh - var(--ah) / 2 - 24px);
+    width: var(--aw); aspect-ratio: 190 / 90; transition: opacity .25s;
+  }
+  .arrow.dragging { cursor: grabbing; }
+  .arrow.snap { transition: top .4s cubic-bezier(.2,.8,.2,1), opacity .25s; }
+  .arrow svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .arrow:focus-visible { outline: 3px dashed var(--ink); outline-offset: 4px; }
+  .arrow .hint {
+    position: absolute; top: calc(100% + 14px); left: 50%; width: max-content; max-width: 90vw;
+    transform: translateX(-50%); text-align: center;
+    font-size: clamp(16px, 1.4vw, 22px); color: var(--soft); pointer-events: none;
+    opacity: 0; animation: hintFadeIn .7s ease .2s forwards; transition: opacity .4s;
+  }
+  @keyframes hintFadeIn { to { opacity: 1; } }
+  .board.hint-dismissed .arrow .hint { animation: none; opacity: 0; }
+  .board.open .arrow { opacity: 0; pointer-events: none; }
+
+  /* ---------- song panel (board 2) ---------- */
+  .song {
+    position: absolute; left: calc(var(--gap) * 2 + 15vw); width: calc(100vw - var(--dw) - var(--gap) * 5 - 15vw);
+    height: var(--sh); display: grid; grid-template-columns: var(--sh) 1fr; gap: 2.5vw; align-items: center;
+    opacity: 0; pointer-events: none; transition: opacity .3s .25s;
+  }
+  .board.open .song { opacity: 1; pointer-events: auto; }
+  .cover { width: var(--sh); height: var(--sh); border: 1px solid var(--line); background: var(--paper) center/cover no-repeat; }
+  .meta { display: grid; gap: 1.2vh; font-size: clamp(14px, 1.15vw, 19px); }
+  .meta .name { font-size: clamp(18px, 1.6vw, 28px); font-weight: 600; }
+  .meta a, .meta button { color: inherit; font: inherit; background: none; border: 0; padding: 0; text-align: left; text-decoration: underline; cursor: pointer; width: fit-content; }
+  .meta .back { margin-top: 2vh; font-weight: 700; }
+  .meta .back.wiggle { animation: wormWiggle .8s ease-in-out; }
+  @keyframes wormWiggle {
+    0%, 100% { transform: translateX(0) rotate(0); }
+    15% { transform: translateX(-8px) rotate(-8deg); }
+    30% { transform: translateX(7px) rotate(7deg); }
+    45% { transform: translateX(-6px) rotate(-6deg); }
+    60% { transform: translateX(5px) rotate(5deg); }
+    75% { transform: translateX(-3px) rotate(-3deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .meta .back.wiggle { animation: none; }
+  }
+  .meta .player { width: min(100%, 520px); height: 152px; border: 0; border-radius: 12px; overflow: hidden; }
+
+  /* ---------- drawing slot ---------- */
+  .drawing {
+    position: absolute; right: var(--gap); top: 2vh; bottom: 2vh; width: var(--dw);
+    border: none; background: transparent;
+    display: grid; place-items: center; overflow: hidden; cursor: default;
+  }
+  .drawing img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center top; display: none; }
+  .drawing.has img { display: block; }
+  .drawing .empty { text-align: center; color: var(--soft); font-size: 14px; padding: 24px; line-height: 1.5; }
+  .drawing.has .empty { display: none; }
+  .hmm { position: absolute; right: calc(var(--gap) + var(--dw) * .15); top: 10vh; font-size: clamp(13px, 1.1vw, 18px); opacity: 0; transition: opacity .3s .3s; pointer-events: none; z-index: 2; }
+  .board.open .hmm { opacity: 1; }
+</style>
+</head>
+<body>
+
+<main class="board intro" id="board">
+  <h1 class="title"><span id="listening-count" aria-label="50,955">0</span> Minutes Listening To Music and I Still Can't Figure Out What To Listen To</h1>
+  <div class="intro-scrim" aria-hidden="true"></div>
+
+  <label class="order-control" for="order-by">
+    <span>order by</span>
+    <select id="order-by">
+      <option value="favorites">favorites</option>
+      <option value="alphabetical">alphabetical</option>
+      <option value="speed">speed</option>
+      <option value="age">age</option>
+    </select>
+  </label>
+  <div class="tabs" id="tabs"></div>
+
+  <!-- starts at the first section; drag it down, release to pull out the section it points at -->
+  <div class="arrow" id="arrow" tabindex="0" role="button" aria-label="Arrow: drag down to a section and release, or use the up and down keys then Enter">
+    <svg viewBox="0 0 190 90" aria-hidden="true">
+      <polygon fill="currentColor" points="0,45 62,0 62,28 190,28 190,62 62,62 62,90"/>
+    </svg>
+    <div class="hint">drag arrow down to a section, then let go</div>
+  </div>
+
+  <!-- board 2 content -->
+  <section class="song" id="song" aria-live="polite">
+    <div class="cover" id="cover"></div>
+    <div class="meta">
+      <div class="name" id="sName">name of song</div>
+      <div id="sArtist">artist</div>
+      <div id="sGenre">genre</div>
+      <div class="player" id="spotifyPlayer" title="Spotify player"></div>
+      <button class="back" id="back" type="button">hey! go back</button>
+    </div>
+  </section>
+
+  <div class="hmm">hmm....</div>
+
+  <!-- DRAWING: save your file next to this index.html as drawing.png (or change the src below) -->
+  <div class="drawing" id="drawing">
+    <img id="drawingImg" src="drawing.png" alt="Drawing of a person looking at their phone">
+    <div class="empty">Your drawing goes here.<br>Save it as <b>drawing.png</b> beside this file.</div>
+  </div>
+</main>
+
+<script>
+/* ===== EDIT ME: one entry per slider, top to bottom =====
+   label  – text on the slider
+   name / artist / genre – what shows on board 2
+   link   – the "add to spotify" link
+   cover  – path to the square album image (leave "" for an empty box)
+   color  – the slider's fill colour when it's pulled out (any CSS colour)
+   text   – optional: type colour on that slider (defaults to white "knock-out" type) */
+const SECTIONS = [
+  { label: "emcee kittydancer10",  name: "emcee kittydancer10", artist: "clay10", genre: "Underground Hip-Hop", link: "https://open.spotify.com/track/07DKU0mPZv8h6f45WiAtRy?si=558b3b22deb94f9d", cover: "emcee.png", color: "#c9b8a2", text: "#111111" },
+  { label: "Yes, You May",  name: "Yes, You May", artist: "Lucy Bedroque", genre: "Digicore, Experimental Hip-Hop", link: "https://open.spotify.com/track/2VRYSgoKZZamsXCqcGnEIG?si=ba13d8cd0fd34aeb", cover: "yes.png", color: "#111111", text: "#ffffff" },
+  { label: "Titan", name: "Titan", artist: "The Heartland", genre: "Mathgrind", link: "https://open.spotify.com/track/2IvRSHVb9Ohigmt7jdydBB?si=88efb9c464874c23", cover: "titan.png", color: "#b4c85a", text: "#111111" },
+  { label: "pamplemousse", name: "pamplemousse", artist: "FKA twigs", genre: "Art-Pop, Hyperpop", link: "https://open.spotify.com/track/51DyRlPy8pLq98H2f2g3pa?si=31caa379bc4e44ba", cover: "twig.png", color: "#2f6fed" },
+  { label: "Home Alone",  name: "Home Alone", artist: "Glokk40Spaz", genre: "Trap", link: "https://open.spotify.com/track/5cQU9P6Ak8rJ9Cwy3gHd1k?si=4fc5e943d4514163", cover: "glokk40.png", color: "#ff7a1a" },
+  { label: "乙女の祈り",  name: "乙女の祈り", artist: "Chihiro Yamanaka", genre: "Jazz Piano", link: "https://open.spotify.com/track/1vdO8aMVXs3OqGkwEmjA2f?si=da7f0cb79d9042c0", cover: "jazz.png", color: "#e77736", text: "#111111" },
+  { label: "Shout",  name: "Shout", artist: "Tears for Fears", genre: "Synth-Pop", link: "https://open.spotify.com/track/2gQaQUhDCNGfBVXTvxAmXQ?si=334df503b3e6406f", cover: "shout.png", color: "#8c8c8c" },
+  { label: "Fresh",  name: "Fresh", artist: "Kool & The Gang", genre: "Funk, R&B", link: "https://open.spotify.com/track/1mMYaXpT65iZDtvfRA9EkE?si=73056b1597dd4aa2", cover: "fresh.png", color: "#d95d54" },
+  { label: "Under My Skin",  name: "Under My Skin", artist: "D.W. BOX", genre: "idk", link: "https://open.spotify.com/track/5Wd90lQLZhcMxiwkVpmZXh?si=4b33fd0fa7844e5d", cover: "dwbox.png", color: "#8b8096" },
+  { label: "Ask Me Anything",  name: "Ask Me Anything", artist: "Trophy Wife", genre: "Indie Rock, Grunge", link: "https://open.spotify.com/track/0QtJ3RdBk8jiXLZttIplNU?si=dab7c375c87f4b44", cover: "tropheywife.png", color: "#7a4b2a" }
+];
+
+const $ = id => document.getElementById(id);
+const board = $("board"), tabsEl = $("tabs"), arrow = $("arrow"), song = $("song"), orderBy = $("order-by"), spotifyPlayer = $("spotifyPlayer");
+let active = -1;
+
+const count = $("listening-count"), countDuration = 3000;
+const countStart = performance.now();
+function animateCount(now) {
+  const progress = Math.min((now - countStart) / countDuration, 1);
+  count.textContent = Math.floor(50955 * progress).toLocaleString("en-US");
+  if (progress < 1) requestAnimationFrame(animateCount);
+}
+requestAnimationFrame(animateCount);
+board.inert = true;
+setTimeout(() => {
+  board.classList.add("intro-finished");
+  board.inert = false;
+}, 4000);
+
+let spotifyController = null;
+let pendingSpotifyTrack = null;
+function playSpotifyTrack(trackId) {
+  if (!spotifyController) {
+    pendingSpotifyTrack = trackId;
+    return;
+  }
+  spotifyController.loadUri(`spotify:track:${trackId}`);
+  spotifyController.play();
+}
+
+window.onSpotifyIframeApiReady = IFrameAPI => {
+  const firstTrackId = new URL(SECTIONS[0].link).pathname.match(/^\/track\/([A-Za-z0-9]+)\/?$/)?.[1];
+  if (!firstTrackId) throw new Error(`Invalid Spotify track URL for "${SECTIONS[0].name}": ${SECTIONS[0].link}`);
+  IFrameAPI.createController(
+    $("spotifyPlayer"),
+    { uri: `spotify:track:${firstTrackId}`, width: "100%", height: "152" },
+    controller => {
+      spotifyController = controller;
+      controller.addListener("ready", () => {
+        if (pendingSpotifyTrack) {
+          const trackId = pendingSpotifyTrack;
+          pendingSpotifyTrack = null;
+          playSpotifyTrack(trackId);
+        }
+      });
+    }
+  );
+};
+const spotifyApi = document.createElement("script");
+spotifyApi.src = "https://open.spotify.com/embed/iframe-api/v1";
+spotifyApi.async = true;
+document.body.appendChild(spotifyApi);
+
+/* build sliders */
+const tabBySection = [];
+SECTIONS.forEach((s, i) => {
+  const b = document.createElement("button");
+  b.className = "tab"; b.type = "button"; b.style.top = `calc(var(--row) * ${i} + var(--row) * .1)`;
+  b.dataset.sectionIndex = String(i);
+  b.innerHTML = '<span class="chip"></span>';
+  b.firstChild.textContent = s.label;
+  /* each slider carries its own colours, used only while it's pulled out */
+  b.style.setProperty("--c", s.color || "#111111");
+  if (s.text) b.style.setProperty("--tx", s.text);
+  if ((s.color || "").toLowerCase() === "#ffffff") b.classList.add("is-white");
+  b.addEventListener("click", () => { if (!board.classList.contains("open")) { openTab(i); } });
+  tabBySection.push(b);
+  tabsEl.appendChild(b);
+});
+let tabs = [...tabBySection];
+
+const sectionOrders = {
+  favorites: [
+    "Titan", "Home Alone", "Yes, You May", "Fresh", "乙女の祈り",
+    "Ask Me Anything", "emcee kittydancer10", "Under My Skin", "pamplemousse", "Shout"
+  ],
+  speed: [
+    "Under My Skin", "emcee kittydancer10", "Titan", "Home Alone", "乙女の祈り",
+    "Ask Me Anything", "Yes, You May", "Fresh", "Shout", "pamplemousse"
+  ],
+  age: [
+    "emcee kittydancer10", "Yes, You May", "pamplemousse", "Ask Me Anything",
+    "Home Alone", "乙女の祈り", "Under My Skin", "Titan", "Fresh", "Shout"
+  ]
+};
+
+function applySectionOrder(order) {
+  const previousTops = new Map(tabBySection.map(tab => [tab, tab.getBoundingClientRect().top]));
+  const sectionIndices = order === "alphabetical"
+    ? SECTIONS.map((_, i) => i).sort((a, b) => SECTIONS[a].label.localeCompare(SECTIONS[b].label, undefined, { sensitivity: "base" }))
+    : sectionOrders[order].map(label => SECTIONS.findIndex(section => section.label === label));
+  tabs = sectionIndices.map((sectionIndex, row) => {
+    const tab = tabBySection[sectionIndex];
+    tabsEl.appendChild(tab);
+    tab.style.top = `calc(var(--row) * ${row} + var(--row) * .1)`;
+    return tab;
+  });
+  tabs.forEach(tab => {
+    const offset = previousTops.get(tab) - tab.getBoundingClientRect().top;
+    if (offset) {
+      tab.animate(
+        [{ transform: `translateY(${offset}px)` }, { transform: "translateY(0)" }],
+        { duration: 550, easing: "cubic-bezier(.2,.8,.2,1)" }
+      );
+    }
+  });
+  if (active > -1) openTab(active);
+}
+orderBy.addEventListener("change", () => applySectionOrder(orderBy.value));
+applySectionOrder(orderBy.value);
+
+function openTab(i) {
+  const s = SECTIONS[i];
+  active = i;
+  board.style.setProperty("--active-section-color", s.color || "#111111");
+  tabs.forEach(t => t.classList.toggle("active", Number(t.dataset.sectionIndex) === i));
+  $("sName").textContent = s.name;
+  $("sArtist").textContent = s.artist;
+  $("sGenre").textContent = s.genre;
+  const spotifyUrl = new URL(s.link);
+  const trackMatch = spotifyUrl.hostname === "open.spotify.com" && spotifyUrl.pathname.match(/^\/track\/([A-Za-z0-9]+)\/?$/);
+  if (!trackMatch) throw new Error(`Invalid Spotify track URL for "${s.name}": ${s.link}`);
+  spotifyPlayer.setAttribute("aria-label", `Spotify player for ${s.name} by ${s.artist}`);
+  playSpotifyTrack(trackMatch[1]);
+  $("cover").style.backgroundImage = s.cover ? `url("${s.cover}")` : "none";
+
+  /* put the song panel just below the pulled-out slider, or above it if there's no room */
+  const t = tabBySection[i], sh = song.offsetHeight, pad = 24;
+  const rowTop = tabsEl.offsetTop + t.offsetTop, rowBottom = rowTop + t.offsetHeight;
+  song.style.top = (rowBottom + pad + sh <= board.offsetHeight - 20 ? rowBottom + pad : rowTop - pad - sh) + "px";
+  board.classList.add("open");
+}
+function goBack() {
+  board.classList.remove("open");
+  board.classList.remove("hint-dismissed");
+  if (spotifyController) spotifyController.pause();
+  tabs.forEach(t => t.classList.remove("active"));
+  active = -1;
+  home();
+}
+const back = $("back");
+back.addEventListener("click", goBack);
+document.addEventListener("click", e => {
+  if (!board.classList.contains("open") || back.contains(e.target) || arrow.contains(e.target)) return;
+  back.classList.remove("wiggle");
+  void back.offsetWidth;
+  back.classList.add("wiggle");
+}, true);
+back.addEventListener("animationend", () => back.classList.remove("wiggle"));
+document.addEventListener("keydown", e => { if (e.key === "Escape" && active > -1) goBack(); });
+
+/* ---------- the arrow: slides up/down, points at one section ---------- */
+let drag = null;
+const rowH = () => tabsEl.getBoundingClientRect().height / tabs.length;
+const minTop = () => tabsEl.offsetTop + rowH() / 2 - arrow.offsetHeight / 2;                       /* pointing at first section */
+const maxTop = () => tabsEl.offsetTop + rowH() * (tabs.length - 0.5) - arrow.offsetHeight / 2;     /* pointing at last */
+function pointingAt() {              /* which section the arrow's middle lines up with */
+  const mid = arrow.offsetTop + arrow.offsetHeight / 2 - tabsEl.offsetTop;
+  return Math.max(0, Math.min(tabs.length - 1, Math.floor(mid / rowH())));
+}
+function mark(i) { tabs.forEach((t, k) => t.classList.toggle("over", k === i)); }
+function hideHint() { board.classList.add("hint-dismissed"); }
+function home() {
+  arrow.classList.add("snap");
+  arrow.style.top = "";                                   /* back beside the first section */
+  setTimeout(() => arrow.classList.remove("snap"), 450);
+}
+arrow.addEventListener("pointerdown", e => {
+  hideHint();
+  arrow.setPointerCapture(e.pointerId);
+  arrow.classList.add("dragging");
+  drag = { sy: e.clientY, t: arrow.offsetTop };
+  mark(pointingAt());
+});
+arrow.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const t = Math.max(minTop(), Math.min(maxTop(), drag.t + e.clientY - drag.sy));
+  arrow.style.top = t + "px";
+  mark(pointingAt());
+});
+function endDrag() {
+  if (!drag) return;
+  drag = null;
+  arrow.classList.remove("dragging");
+  const i = pointingAt();
+  mark(-1);
+  openTab(Number(tabs[i].dataset.sectionIndex));          /* release = pull out what it points at */
+  home();
+}
+arrow.addEventListener("pointerup", endDrag);
+arrow.addEventListener("pointercancel", endDrag);
+
+/* keyboard: focus the arrow, up/down to move, Enter to pull out */
+arrow.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    hideHint();
+    const i = Math.max(0, Math.min(tabs.length - 1, pointingAt() + (e.key === "ArrowDown" ? 1 : -1)));
+    arrow.style.top = (tabsEl.offsetTop + rowH() * (i + 0.5) - arrow.offsetHeight / 2) + "px";
+    mark(i);
+  } else if (e.key === "Enter") {
+    const i = pointingAt(); mark(-1); openTab(Number(tabs[i].dataset.sectionIndex)); home();
+  }
+});
+
+/* ---------- drawing slot ---------- */
+const drawing = $("drawing"), img = $("drawingImg");
+const show = () => drawing.classList.add("has");
+img.addEventListener("load", show);
+img.addEventListener("error", () => drawing.classList.remove("has"));
+if (img.complete && img.naturalWidth) show();
+</script>
+</body>
+</html>
